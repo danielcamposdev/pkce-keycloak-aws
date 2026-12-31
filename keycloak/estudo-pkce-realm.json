@@ -2,6 +2,12 @@
   "realm": "estudo-pkce",
   "enabled": true,
   "sslRequired": "none",
+  "roles": {
+    "realm": [
+      { "name": "leitor", "description": "Pode chamar /api/leitor" },
+      { "name": "editor", "description": "Pode chamar /api/editor" }
+    ]
+  },
   "clients": [
     {
       "clientId": "spa-pkce",
@@ -18,7 +24,19 @@
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "${APP_URL}/"
-      }
+      },
+      "protocolMappers": [
+        {
+          "name": "audiencia-api-estudo",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "api-estudo",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -29,8 +47,21 @@
       "emailVerified": true,
       "firstName": "Aluno",
       "lastName": "Teste",
+      "realmRoles": ["leitor"],
       "credentials": [
         { "type": "password", "value": "${ALUNO_PASSWORD}", "temporary": false }
+      ]
+    },
+    {
+      "username": "professor",
+      "enabled": true,
+      "email": "professor@example.com",
+      "emailVerified": true,
+      "firstName": "Professor",
+      "lastName": "Teste",
+      "realmRoles": ["leitor", "editor"],
+      "credentials": [
+        { "type": "password", "value": "${PROFESSOR_PASSWORD}", "temporary": false }
       ]
     }
   ]

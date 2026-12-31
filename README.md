@@ -1,6 +1,8 @@
 # PKCE na prática com Keycloak
 
-Um front-end sem framework nem back-end que executa o fluxo **Authorization Code + PKCE** contra um Keycloak real, mostrando cada etapa na tela: `code_verifier`, `code_challenge`, retorno do `code` e troca pelos tokens. Inclui um botão que simula o roubo do `code`, para ver o PKCE barrando o ataque.
+Um front-end sem framework que executa o fluxo **Authorization Code + PKCE** contra um Keycloak real, mostrando cada etapa na tela: `code_verifier`, `code_challenge`, retorno do `code` e troca pelos tokens. Inclui um botão que simula o roubo do `code`, para ver o PKCE barrando o ataque.
+
+Com o token em mãos, a página chama uma **API em Go** que valida o token e libera cada rota conforme a role do usuário.
 
 O Terraform deste repositório cria todo o ambiente na AWS com um comando, para quem não pode ou não quer instalar o Docker no próprio PC.
 
@@ -41,9 +43,11 @@ flowchart LR
         subgraph EC2["EC2 t3a.small"]
             N["nginx<br/>front-end"]
             K["Keycloak"]
+            A["API em Go"]
         end
     end
     B --> C -->|HTTPS| E -->|SSH| N -->|/auth| K
+    N -->|/api| A -->|chaves públicas| K
 ```
 
 - **Por que `localhost`?** O navegador só libera a `crypto.subtle`, usada no SHA-256, em HTTPS ou `localhost`. Com o túnel, não é preciso ter domínio nem certificado.
@@ -94,7 +98,7 @@ sudo cat /opt/pkce/credenciais.txt
 
 | Endereço | Usuário |
 |---|---|
-| `http://localhost:9099` (aplicação) | `aluno` |
+| `http://localhost:9099` (aplicação) | `aluno` (role `leitor`) ou `professor` (roles `leitor` e `editor`) |
 | `http://localhost:9099/auth/admin/` (painel do Keycloak) | `admin` |
 
 **6. Remova tudo ao terminar:**
@@ -124,22 +128,50 @@ Mudar `porta`, `horas_ate_excluir` ou os arquivos da aplicação e aplicar de no
 
 ## Rodar localmente com Docker
 
-Se você já tem Docker, não precisa da AWS. Copie `.env.example` para `.env`, preencha as duas senhas e rode:
+Se você já tem Docker, não precisa da AWS. Copie `.env.example` para `.env`, preencha as três senhas e rode:
 
 ```
-docker compose up -d
+docker compose up -d --build
 ```
 
 Os endereços são os mesmos. Para remover, use `docker compose down`.
+
+## A API em Go
+
+| Rota | Quem acessa |
+|---|---|
+| `GET /api/publico` | Qualquer pessoa, sem token |
+| `GET /api/leitor` | Quem tem a role `leitor` |
+| `GET /api/editor` | Quem tem a role `editor` |
+
+Antes de olhar a role, a API valida o token nesta ordem:
+
+1. **Algoritmo:** aceita só `RS256`, sem confiar no que o token pede.
+2. **Assinatura:** confere com as chaves públicas do Keycloak (JWKS). Qualquer alteração no token invalida a assinatura.
+3. **Emissor, destino, tipo e validade:** `iss`, `aud` (precisa conter `api-estudo`), `typ` (só access token), `exp` e `nbf`.
+
+- **401:** a API não sabe quem é você, porque o token falta ou não é válido.
+- **403:** a API sabe quem é você, mas falta a role.
+
+A validação usa só a biblioteca padrão do Go para deixar cada etapa à mostra. **Em um projeto real, use uma biblioteca mantida**, como a [go-oidc](https://github.com/coreos/go-oidc). Para rodar os testes, com Go instalado:
+
+```
+cd api
+go test ./...
+```
 
 ## Roteiro de estudo
 
 1. **Fluxo normal:** clique em *Gerar* e entre com o `aluno`. Observe que a URL leva só o `code_challenge`. Depois, troque o `code` com o verifier correto.
 2. **Code roubado:** recomece e use *Simular code roubado*. O Keycloak responde `invalid_grant`.
 3. **Sem PKCE:** copie a URL da etapa 2, apague `code_challenge` e `code_challenge_method` e abra. O Keycloak recusa, porque o cliente exige `S256`.
-4. **No painel:** no realm `estudo-pkce`, abra o cliente `spa-pkce` e veja o cliente público, a `redirect_uri` exata e o método do PKCE.
+4. **Roles na API:** com o `aluno`, chame `/leitor` (200) e `/editor` (403). Saia, entre com o `professor` e repita: as duas respondem 200.
+5. **Token adulterado:** o botão troca as roles dentro do token sem refazer a assinatura. A API responde 401.
+6. **Token errado:** envie o `id_token` para a API. A assinatura é válida, mas ele não foi feito para ela: 401.
+7. **Mudança de role:** no painel, dê a role `editor` ao `aluno` e chame `/editor` de novo. Continua 403 até sair e entrar outra vez, porque as roles ficam gravadas no token.
+8. **No painel:** no realm `estudo-pkce`, abra o cliente `spa-pkce` e veja o cliente público, a `redirect_uri` exata, o método do PKCE e o mapper que põe `api-estudo` no `aud`.
 
-A página também confere o `state` (contra respostas forjadas) e o `nonce` (contra reuso do `id_token`). Ela **não** valida a assinatura dos tokens, apenas os exibe. Em um projeto real, use uma biblioteca OIDC mantida.
+A página também confere o `state` (contra respostas forjadas) e o `nonce` (contra reuso do `id_token`). Ela **não** valida a assinatura dos tokens, apenas os exibe; quem valida é a API. Em um projeto real, use uma biblioteca OIDC mantida.
 
 ## Segurança do ambiente
 
@@ -154,8 +186,10 @@ A página também confere o `state` (contra respostas forjadas) e o `nonce` (con
 |---|---|
 | O navegador diz que a conexão foi recusada | O túnel não está aberto. Rode o comando `tunel` e deixe a janela aberta |
 | A página parou de responder depois de um tempo | O túnel dura no máximo 1 hora. Abra de novo |
-| Erro 502 em `/auth` | O Keycloak ainda está subindo. Aguarde um pouco |
+| Erro 502 em `/auth`, ou 503 na API | O Keycloak ainda está subindo. Aguarde um pouco |
+| A API responde `token expirado` | O access token dura 5 minutos. Recomece o fluxo |
 | `Invalid parameter: redirect_uri` | Use `localhost` e a porta configurada, não `127.0.0.1` |
+| O Terraform diz `No valid credential sources found` com um perfil de `aws login` | Rode `aws sts get-caller-identity --profile NOME_DO_PERFIL` para renovar a credencial e tente de novo. Se falhar, repita o `aws login` |
 | O túnel falha no Git Bash do Windows | Use o PowerShell |
 | Nada sobe na máquina | Veja `/var/log/pkce-setup.log` dentro dela |
 | A máquina sumiu | A exclusão automática rodou. Use `terraform apply` para criar outra |
@@ -164,8 +198,9 @@ A página também confere o `state` (contra respostas forjadas) e o `nonce` (con
 
 ```
 app/                 Front-end: index.html e app.js
-keycloak/            Realm, cliente público e usuário de teste
-nginx/               Serve o front-end e encaminha /auth ao Keycloak
-docker-compose.yml   Os dois contêineres; usado localmente e na AWS
+api/                 API em Go: rotas, validação do token e testes
+keycloak/            Realm, cliente público, roles e usuários de teste
+nginx/               Serve o front-end e encaminha /auth e /api
+docker-compose.yml   Os três contêineres; usado localmente e na AWS
 terraform/           Rede, endpoint, máquina e script de instalação
 ```

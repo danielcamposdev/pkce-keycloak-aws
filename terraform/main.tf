@@ -106,6 +106,10 @@ locals {
 
   arquivos = [
     "docker-compose.yml",
+    "api/Dockerfile",
+    "api/go.mod",
+    "api/main.go",
+    "api/token.go",
     "app/index.html",
     "app/app.js",
     "keycloak/estudo-pkce-realm.json",

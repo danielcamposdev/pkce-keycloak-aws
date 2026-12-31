@@ -49,6 +49,17 @@
     <h2>5. Conteúdo dos tokens</h2>
     <p>Apenas decodificados para leitura; esta página não valida a assinatura.</p>
     <pre id="s5">Sem tokens.</pre>
+  </section>
+
+  <section>
+    <h2>6. Usar o access token na API</h2>
+    <p>A API em Go valida o token e confere a role. 401: ela não sabe quem é você. 403: ela sabe, mas você não pode.</p>
+    <button id="api-anon">/leitor sem token</button>
+    <button class="api" id="api-leitor" disabled>/leitor</button>
+    <button class="api" id="api-editor" disabled>/editor</button>
+    <button class="api alt" id="api-falso" disabled>/editor com token adulterado</button>
+    <button class="api alt" id="api-id" disabled>/leitor com o id_token</button>
+    <pre id="s6">Nenhuma chamada ainda.</pre>
     <button id="reset">Recomeçar</button>
     <button id="logout" disabled>Sair do Keycloak</button>
   </section>

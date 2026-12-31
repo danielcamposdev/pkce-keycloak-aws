@@ -41,11 +41,15 @@ cd /opt/pkce
 set +x
 ADMIN_PASSWORD=$(openssl rand -hex 12)
 ALUNO_PASSWORD=$(openssl rand -hex 6)
+PROFESSOR_PASSWORD=$(openssl rand -hex 6)
 umask 077
-printf 'APP_PORT=%s\nADMIN_PASSWORD=%s\nALUNO_PASSWORD=%s\n' "$PORTA" "$ADMIN_PASSWORD" "$ALUNO_PASSWORD" > .env
-printf 'Aplicacao: aluno / %s\nPainel do Keycloak: admin / %s\n' "$ALUNO_PASSWORD" "$ADMIN_PASSWORD" > credenciais.txt
+printf 'APP_PORT=%s\nADMIN_PASSWORD=%s\nALUNO_PASSWORD=%s\nPROFESSOR_PASSWORD=%s\n' "$PORTA" "$ADMIN_PASSWORD" "$ALUNO_PASSWORD" "$PROFESSOR_PASSWORD" > .env
+printf 'Aplicacao (role leitor): aluno / %s\nAplicacao (roles leitor e editor): professor / %s\nPainel do Keycloak: admin / %s\n' "$ALUNO_PASSWORD" "$PROFESSOR_PASSWORD" "$ADMIN_PASSWORD" > credenciais.txt
+umask 022
 set -x
 
-for i in 1 2 3 4 5; do docker compose pull && break; sleep 10; done
+for i in 1 2 3 4 5; do docker compose pull --ignore-buildable && break; sleep 10; done
+# docker build direto: o Compose exigiria um buildx mais novo que o do Amazon Linux
+for i in 1 2 3 4 5; do docker build -t pkce-estudo-api api && break; sleep 10; done
 docker compose up -d
 echo SETUP-CONCLUIDO

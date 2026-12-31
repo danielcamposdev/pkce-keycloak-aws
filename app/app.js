@@ -27,7 +27,9 @@ function decode(jwt) {
 
 // --- Etapas 1 e 2: gerar os valores e pedir autorização ---
 
+// Os tokens ficam só na memória da página: um F5 os descarta.
 let idToken = null;
+let accessToken = null;
 let code = null;
 
 function authUrl(attempt) {
@@ -91,8 +93,10 @@ async function exchange(verifier) {
       return;
     }
     idToken = data.id_token;
-    show('s5', { id_token: claims, access_token: decode(data.access_token) });
+    accessToken = data.access_token;
+    show('s5', { id_token: claims, access_token: decode(accessToken) });
     $('logout').disabled = false;
+    document.querySelectorAll('.api').forEach(botao => { botao.disabled = false; });
   } catch (e) {
     show('s4', 'Falha na troca: ' + e.message);
   }
@@ -100,6 +104,38 @@ async function exchange(verifier) {
 
 $('ok').onclick = () => exchange(loadAttempt().verifier);
 $('bad').onclick = () => exchange(random());
+
+// --- Etapa 6: chamar a API ---
+
+async function callApi(route, token) {
+  try {
+    const res = await fetch('/api/' + route, {
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    const text = await res.text();
+    let resposta = text;
+    try { resposta = JSON.parse(text); } catch { /* erro do nginx vem em HTML */ }
+    show('s6', { chamada: 'GET /api/' + route, status: res.status, resposta });
+  } catch (e) {
+    show('s6', 'Falha na chamada: ' + e.message);
+  }
+}
+
+// Dá a si mesmo a role editor sem refazer a assinatura, que deixa de bater.
+function tamper(jwt) {
+  const [header, , signature] = jwt.split('.');
+  const claims = decode(jwt);
+  claims.realm_access = { roles: ['leitor', 'editor'] };
+  claims.preferred_username = 'invasor';
+  const payload = base64url(new TextEncoder().encode(JSON.stringify(claims)));
+  return [header, payload, signature].join('.');
+}
+
+$('api-anon').onclick = () => callApi('leitor');
+$('api-leitor').onclick = () => callApi('leitor', accessToken);
+$('api-editor').onclick = () => callApi('editor', accessToken);
+$('api-falso').onclick = () => callApi('editor', tamper(accessToken));
+$('api-id').onclick = () => callApi('leitor', idToken);
 
 $('reset').onclick = () => {
   sessionStorage.removeItem('pkce');

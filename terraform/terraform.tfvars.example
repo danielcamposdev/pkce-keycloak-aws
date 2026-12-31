@@ -1,0 +1,6 @@
+# Opcional: copie para terraform.tfvars e ajuste. O terraform.tfvars não vai para o git.
+# perfil_aws        = "meu-perfil"
+# regiao            = "us-east-1"
+# tipo_instancia    = "t3a.small"
+# porta             = 9099
+# horas_ate_excluir = 8

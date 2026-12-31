@@ -1,0 +1,14 @@
+# Segredos e configuração local
+.env
+*.pem
+credenciais.txt
+
+# Terraform (o .terraform.lock.hcl deve ser versionado)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+crash.*.log

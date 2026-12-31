@@ -1,0 +1,51 @@
+#!/bin/bash
+# Prepara a máquina. Roda uma vez, no primeiro boot; log em /var/log/pkce-setup.log
+exec > /var/log/pkce-setup.log 2>&1
+set -euxo pipefail
+
+HORAS=${horas}
+PORTA=${porta}
+
+# Exclusão automática. O timer usa data absoluta, então sobrevive a um reboot.
+if [ "$HORAS" -gt 0 ]; then
+  FIM=$(date -u -d "+$HORAS hours" '+%Y-%m-%d %H:%M:%S UTC')
+  printf '[Service]\nType=oneshot\nExecStart=/usr/bin/systemctl poweroff\n' > /etc/systemd/system/auto-excluir.service
+  printf '[Timer]\nOnCalendar=%s\nPersistent=true\n[Install]\nWantedBy=timers.target\n' "$FIM" > /etc/systemd/system/auto-excluir.timer
+  systemctl daemon-reload
+  systemctl enable --now auto-excluir.timer
+fi
+
+# Folga de memória para o Keycloak
+dd if=/dev/zero of=/swapfile bs=1M count=2048
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+for i in 1 2 3 4 5; do dnf install -y docker && break; sleep 10; done
+systemctl enable --now docker
+
+# O Amazon Linux 2023 não traz o plugin do Compose
+COMPOSE=https://github.com/docker/compose/releases/download/v2.40.3
+BIN=docker-compose-linux-$(uname -m)
+mkdir -p /usr/local/lib/docker/cli-plugins
+cd /usr/local/lib/docker/cli-plugins
+curl -fsSLO --retry 5 "$COMPOSE/$BIN"
+curl -fsSLO --retry 5 "$COMPOSE/$BIN.sha256"
+sha256sum -c "$BIN.sha256"
+chmod +x "$BIN"
+mv "$BIN" docker-compose
+
+# As senhas nascem aqui: não passam pelo Terraform nem ficam no state.
+cd /opt/pkce
+set +x
+ADMIN_PASSWORD=$(openssl rand -hex 12)
+ALUNO_PASSWORD=$(openssl rand -hex 6)
+umask 077
+printf 'APP_PORT=%s\nADMIN_PASSWORD=%s\nALUNO_PASSWORD=%s\n' "$PORTA" "$ADMIN_PASSWORD" "$ALUNO_PASSWORD" > .env
+printf 'Aplicacao: aluno / %s\nPainel do Keycloak: admin / %s\n' "$ALUNO_PASSWORD" "$ADMIN_PASSWORD" > credenciais.txt
+set -x
+
+for i in 1 2 3 4 5; do docker compose pull && break; sleep 10; done
+docker compose up -d
+echo SETUP-CONCLUIDO

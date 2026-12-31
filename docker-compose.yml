@@ -1,0 +1,32 @@
+name: pkce-estudo
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    # Modo de desenvolvimento: banco embutido e sem TLS. Não use em produção.
+    command: start-dev --import-realm
+    restart: unless-stopped
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD no arquivo .env}
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: http://localhost:${APP_PORT:-9099}/auth
+      KC_PROXY_HEADERS: xforwarded
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx640m
+      # Usadas dentro de keycloak/estudo-pkce-realm.json durante a importação.
+      APP_URL: http://localhost:${APP_PORT:-9099}
+      ALUNO_PASSWORD: ${ALUNO_PASSWORD:?defina ALUNO_PASSWORD no arquivo .env}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+  web:
+    image: nginx:alpine
+    restart: unless-stopped
+    depends_on:
+      - keycloak
+    ports:
+      # Só em localhost: o acesso de fora passa pelo túnel.
+      - "127.0.0.1:${APP_PORT:-9099}:80"
+    volumes:
+      - ./app:/usr/share/nginx/html:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro

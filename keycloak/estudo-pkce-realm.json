@@ -1,0 +1,37 @@
+{
+  "realm": "estudo-pkce",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "spa-pkce",
+      "name": "SPA PKCE",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["${APP_URL}/"],
+      "webOrigins": ["${APP_URL}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${APP_URL}/"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "aluno",
+      "enabled": true,
+      "email": "aluno@example.com",
+      "emailVerified": true,
+      "firstName": "Aluno",
+      "lastName": "Teste",
+      "credentials": [
+        { "type": "password", "value": "${ALUNO_PASSWORD}", "temporary": false }
+      ]
+    }
+  ]
+}

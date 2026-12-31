@@ -1,0 +1,2 @@
+# Os arquivos são enviados para uma máquina Linux: CRLF quebraria o setup.sh.
+* text=auto eol=lf
